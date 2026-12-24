@@ -14,12 +14,13 @@
       register: f2b_profile
       changed_when: false
 
-    - name: Verify | Assert the profile lets actions run through the shell, confined
+    - name: Verify | Assert the profile lets the nftables actions run through the shell
       ansible.builtin.assert:
         that:
           - f2b_profile.stdout is search('(?m)^\s*/usr/bin/dash ix,')
-          - f2b_profile.stdout is search('(?m)^\s*/usr/bin/mawk ix,')
           - f2b_profile.stdout is search('(?m)^\s*/usr/bin/sed ix,')
+          - f2b_profile.stdout is search('(?m)^\s*/usr/bin/grep ix,')
+          - f2b_profile.stdout is not search('(?m)^\s*/usr/bin/(mawk|gawk|cat|cut|tr|id|sleep) ix')
           - f2b_profile.stdout is search('(?m)^\s*/usr/sbin/nft ')
           - f2b_profile.stdout is not search('(?m)^\s*/(usr/)?bin/(dash|sh|bash) Ux')
         fail_msg: "Shell or coreutils rules missing from the fail2ban profile"
@@ -50,3 +51,60 @@
           - f2b_local.stat.exists
           - f2b_local.stat.size == 0
         fail_msg: "The local override must stay empty; rules belong in the profile"
+
+    - name: Verify | Conflicting local override makes the role fail at the profile task
+      block:
+        - name: Verify | Write an override that conflicts with the profile's ix rule
+          ansible.builtin.copy:
+            dest: /etc/apparmor.d/local/usr.bin.fail2ban-server
+            content: "/usr/bin/dash Ux,\n"
+            mode: "0644"
+
+        - name: Verify | Remove the deployed profile
+          ansible.builtin.file:
+            path: /etc/apparmor.d/usr.bin.fail2ban-server
+            state: absent
+
+        - name: Verify | Include the role
+          ansible.builtin.include_role:
+            name: apparmor
+
+        - name: Verify | Mark that the role accepted the conflict
+          ansible.builtin.set_fact:
+            conflict_accepted: true
+      rescue:
+        - name: Verify | Assert the failure came from the fail2ban profile task
+          ansible.builtin.assert:
+            that:
+              - "'Deploy custom AppArmor profile for Fail2ban' in ansible_failed_task.name"
+            fail_msg: "Role failed, but not at the profile task: {{ ansible_failed_task.name }}"
+
+        - name: Verify | Record the refusal
+          ansible.builtin.set_fact:
+            conflict_accepted: false
+
+    - name: Verify | Check that the refused run wrote no profile
+      ansible.builtin.stat:
+        path: /etc/apparmor.d/usr.bin.fail2ban-server
+      register: conflict_profile
+
+    - name: Verify | Assert the conflict was refused and no broken profile was left
+      ansible.builtin.assert:
+        that:
+          - not (conflict_accepted | default(true))
+          - not conflict_profile.stat.exists
+        fail_msg: "A conflicting override was accepted or a profile was written anyway"
+
+    - name: Verify | Restore the empty override
+      ansible.builtin.copy:
+        dest: /etc/apparmor.d/local/usr.bin.fail2ban-server
+        content: ""
+        mode: "0644"
+
+    - name: Verify | Restore the profile
+      ansible.builtin.include_role:
+        name: apparmor
+
+    - name: Verify | Parser accepts the restored profile
+      ansible.builtin.command: apparmor_parser -Q -K /etc/apparmor.d/usr.bin.fail2ban-server
+      changed_when: false
