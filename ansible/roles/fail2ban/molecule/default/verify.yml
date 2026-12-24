@@ -1,8 +1,44 @@
 ---
 - name: Verify
   hosts: all
+  become: true
   gather_facts: true
+
   tasks:
-    - name: Role completed successfully
-      ansible.builtin.debug:
-        msg: "Role execution completed"
+    - name: Verify | Dump the configuration as fail2ban parses it
+      ansible.builtin.command: fail2ban-client -d
+      register: f2b_dump
+      changed_when: false
+
+    - name: Verify | Collect the ignore list fail2ban applies to the sshd jail
+      ansible.builtin.set_fact:
+        f2b_ignoreip: >-
+          {{ (f2b_dump.stdout_lines
+              | select('search', "'sshd', 'addignoreip'")
+              | first | from_yaml)[3:] | sort }}
+
+    - name: Verify | Assert the ignore list is exactly 127.0.0.1/8 and ::1
+      ansible.builtin.assert:
+        that:
+          - f2b_ignoreip == ['127.0.0.1/8', '::1']
+        fail_msg: "sshd ignoreip as parsed by fail2ban: {{ f2b_ignoreip }}"
+
+    - name: Verify | Render the legacy space-separated string form
+      ansible.builtin.include_role:
+        name: fail2ban
+      vars:
+        fail2ban_ignoreip: "127.0.0.1/8 ::1"
+
+    - name: Verify | Dump the configuration again
+      ansible.builtin.command: fail2ban-client -d
+      register: f2b_dump_legacy
+      changed_when: false
+
+    - name: Verify | Assert the legacy string gives the same list
+      ansible.builtin.assert:
+        that:
+          - >-
+            ((f2b_dump_legacy.stdout_lines
+              | select('search', "'sshd', 'addignoreip'")
+              | first | from_yaml)[3:] | sort) == ['127.0.0.1/8', '::1']
+        fail_msg: "Legacy string form was not parsed as two addresses"
