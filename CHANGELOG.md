@@ -3,6 +3,49 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+
+- **`cloudflare_origin_ssl`: the shipped Cloudflare origin-pull CA was not Cloudflare's.**
+  `files/cloudflare-origin-ca.pem` carried the subject and serial number of the Authenticated
+  Origin Pulls CA, but a different key and an invalid self-signature (`openssl verify
+  -check_ss_sig` fails; without that flag it passes). Nothing in the repo referenced it, so it
+  was inert, but it is exactly the file `ssl_client_certificate` takes: with
+  `ssl_verify_client on` nginx would reject every request from Cloudflare's edge. The file is
+  now the CA Cloudflare publishes (SHA-256 `9A:1A:C2:B4:...:A2:B9`, valid to 2029-11-01), and
+  the role refuses to deploy a CA whose fingerprint differs from the new
+  `cloudflare_origin_ssl_ca_expected_fingerprint`.
+  **You are affected if** you copied or referenced the old file, or built a client-certificate
+  check on it. Re-run the role, then check the deployed
+  `/etc/ssl/cloudflare/cloudflare-origin-ca.pem` before enabling `ssl_verify_client`. The
+  fingerprint check runs `openssl` on the controller.
+
+### Fixed
+
+- **`fail2ban`: `fail2ban_ignoreip` was split into single characters.** The default was the
+  string `"127.0.0.1/8 ::1"` and the template joined it as a list, so `jail.local` read
+  `ignoreip = 1 2 7 . 0 . ...` and the whitelist matched no real address. The default is now
+  a list; a space-separated string still renders correctly. **You are affected** on every
+  release up to 1.0.10 unless you already set a list. Re-run the role and check with
+  `fail2ban-client get sshd ignoreip`.
+- **`apparmor`: with `apparmor_enforce_mode: true` the fail2ban profile blocked bans and the
+  sshd jail's input.** It allowed `nft` but not the shell that runs fail2ban's actions, so a
+  ban was logged and no firewall rule was created; and it had no rule for the journal, so the
+  `sshd` jail (`backend = systemd`) never saw a failure. The profile now allows `dash`, awk and
+  the usual coreutils with `ix` (inherited, still confined) and reads the journal and
+  `/etc/machine-id`; the `xtables` path uses `@{multiarch}` instead of `x86_64-linux-gnu`.
+  **You are affected** only if you enforce that profile (the role defaults to complain mode).
+  Re-run the role: it reloads the profile. Rules you keep in
+  `/etc/apparmor.d/local/usr.bin.fail2ban-server` still apply.
+
+### Changed
+
+- Molecule scenarios of `cloudflare_origin_ssl`, `fail2ban` and `apparmor` pin the Debian 13
+  image by digest, and their `verify.yml` now checks behaviour (CA fingerprint and refusal of
+  a wrong one, the ignore list as `fail2ban-client` parses it, the profile as `apparmor_parser`
+  preprocesses it).
+
 ## [1.0.10] - 2026-11-09
 
 ### Added
