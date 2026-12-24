@@ -100,33 +100,52 @@
       register: negative_material
       no_log: true
 
-    - name: Verify | Role refuses a CA whose fingerprint is not the expected one
+    - name: Verify | Delete the deployed CA so a refusal cannot be confused with a leftover
+      ansible.builtin.file:
+        path: /etc/ssl/cloudflare/cloudflare-origin-ca.pem
+        state: absent
+
+    - name: Verify | Role refuses a CA whose hash is not the expected one
       block:
-        - name: Verify | Include the role with a wrong expected fingerprint
+        - name: Verify | Include the role with a wrong expected hash
           ansible.builtin.include_role:
             name: cloudflare_origin_ssl
           vars:
-            cloudflare_origin_ssl_ca_expected_fingerprint: "00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF"
+            cloudflare_origin_ssl_ca_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
             cloudflare_origin_ssl_nginx_reload: false
             vault_cloudflare_origin_cert: "{{ negative_material.results[0].content | ansible.builtin.b64decode }}"
             vault_cloudflare_origin_key: "{{ negative_material.results[1].content | ansible.builtin.b64decode }}"
 
-        - name: Verify | Mark that the role accepted the wrong fingerprint
+        - name: Verify | Mark that the role accepted the wrong hash
           ansible.builtin.set_fact:
             negative_accepted: true
       rescue:
-        - name: Verify | Assert the refusal came from the fingerprint gate
+        - name: Verify | Assert the refusal came from the hash gate
           ansible.builtin.assert:
             that:
               - "'Refuse to deploy a CA' in ansible_failed_task.name"
-            fail_msg: "Role failed, but not at the fingerprint gate: {{ ansible_failed_task.name }}"
+            fail_msg: "Role failed, but not at the hash gate: {{ ansible_failed_task.name }}"
 
         - name: Verify | Record the refusal
           ansible.builtin.set_fact:
             negative_accepted: false
 
-    - name: Verify | Assert the wrong fingerprint was refused
+    - name: Verify | Check that the refused run left no CA behind
+      ansible.builtin.stat:
+        path: /etc/ssl/cloudflare/cloudflare-origin-ca.pem
+      register: negative_ca
+
+    - name: Verify | Assert the wrong hash was refused and nothing was deployed
       ansible.builtin.assert:
         that:
           - not (negative_accepted | default(true))
-        fail_msg: "Role deployed a CA although the expected fingerprint did not match"
+          - not negative_ca.stat.exists
+        fail_msg: "Role deployed a CA although the expected hash did not match"
+
+    - name: Verify | Restore the CA with the role's own defaults
+      ansible.builtin.include_role:
+        name: cloudflare_origin_ssl
+      vars:
+        cloudflare_origin_ssl_nginx_reload: false
+        vault_cloudflare_origin_cert: "{{ negative_material.results[0].content | ansible.builtin.b64decode }}"
+        vault_cloudflare_origin_key: "{{ negative_material.results[1].content | ansible.builtin.b64decode }}"
