@@ -31,3 +31,10 @@ cloudflare_origin_ssl_group: root
 
 # Nginx integration
 cloudflare_origin_ssl_nginx_reload: true
+
+# SHA-256 fingerprint of files/cloudflare-origin-ca.pem, the CA Cloudflare
+# publishes for Authenticated Origin Pulls
+# (https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem).
+# The role refuses to deploy a file with any other fingerprint. Change it only
+# if Cloudflare rotates that CA, and replace the file in the same change.
+cloudflare_origin_ssl_ca_expected_fingerprint: "9A:1A:C2:B4:BE:15:F9:F2:7E:EE:20:A7:34:CB:A4:E9:89:8F:61:00:1B:3B:D7:C8:4B:69:B5:6A:3E:25:A2:B9"

@@ -46,6 +46,40 @@
       notify: reload nginx
       tags: [cloudflare-ssl, install]
 
+    # A file with Cloudflare's subject and serial but another key once sat here.
+    # `openssl verify` without -check_ss_sig accepts it, and with `ssl_verify_client on`
+    # it would reject every request from Cloudflare's edge. Only the fingerprint tells.
+    - name: Cloudflare Origin SSL | Read fingerprint of the CA file shipped with the role
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - x509
+          - -in
+          - "{{ role_path }}/files/cloudflare-origin-ca.pem"
+          - -noout
+          - -fingerprint
+          - -sha256
+      register: cloudflare_origin_ssl_ca_fp
+      changed_when: false
+      check_mode: false
+      delegate_to: localhost
+      become: false
+      tags: [cloudflare-ssl, install, validate]
+
+    - name: Cloudflare Origin SSL | Refuse to deploy a CA that is not Cloudflare's
+      ansible.builtin.assert:
+        that:
+          - >-
+            (cloudflare_origin_ssl_ca_fp.stdout | trim | split('=') | last | upper)
+            == (cloudflare_origin_ssl_ca_expected_fingerprint | upper)
+        fail_msg: >-
+          files/cloudflare-origin-ca.pem has fingerprint
+          {{ cloudflare_origin_ssl_ca_fp.stdout | trim | split('=') | last }},
+          expected {{ cloudflare_origin_ssl_ca_expected_fingerprint }}.
+          Not deploying it: nginx would reject all Cloudflare traffic with ssl_verify_client on.
+        quiet: true
+      tags: [cloudflare-ssl, install, validate]
+
     - name: Cloudflare Origin SSL | Deploy Cloudflare CA certificate for client verification
       ansible.builtin.copy:  # noqa: risky-file-permissions
         src: cloudflare-origin-ca.pem

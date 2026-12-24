@@ -57,3 +57,76 @@
       register: cert_check
       changed_when: false
       failed_when: cert_check.rc != 0
+
+    - name: Verify | CA certificate self-signature is valid
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - verify
+          - -check_ss_sig
+          - -CAfile
+          - /etc/ssl/cloudflare/cloudflare-origin-ca.pem
+          - /etc/ssl/cloudflare/cloudflare-origin-ca.pem
+      register: ca_selfsig
+      changed_when: false
+
+    - name: Verify | CA certificate is the one Cloudflare publishes
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - x509
+          - -in
+          - /etc/ssl/cloudflare/cloudflare-origin-ca.pem
+          - -noout
+          - -fingerprint
+          - -sha256
+      register: ca_fingerprint
+      changed_when: false
+
+    - name: Verify | Assert CA fingerprint equals the published one
+      ansible.builtin.assert:
+        that:
+          - >-
+            (ca_fingerprint.stdout | trim | split('=') | last | upper) ==
+            '9A:1A:C2:B4:BE:15:F9:F2:7E:EE:20:A7:34:CB:A4:E9:89:8F:61:00:1B:3B:D7:C8:4B:69:B5:6A:3E:25:A2:B9'
+        fail_msg: "Deployed CA is not Cloudflare's Authenticated Origin Pull CA: {{ ca_fingerprint.stdout }}"
+
+    - name: Verify | Read deployed origin certificate and key for the negative case
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - /etc/ssl/cloudflare/origin.pem
+        - /etc/ssl/cloudflare/origin.key
+      register: negative_material
+      no_log: true
+
+    - name: Verify | Role refuses a CA whose fingerprint is not the expected one
+      block:
+        - name: Verify | Include the role with a wrong expected fingerprint
+          ansible.builtin.include_role:
+            name: cloudflare_origin_ssl
+          vars:
+            cloudflare_origin_ssl_ca_expected_fingerprint: "00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF"
+            cloudflare_origin_ssl_nginx_reload: false
+            vault_cloudflare_origin_cert: "{{ negative_material.results[0].content | ansible.builtin.b64decode }}"
+            vault_cloudflare_origin_key: "{{ negative_material.results[1].content | ansible.builtin.b64decode }}"
+
+        - name: Verify | Mark that the role accepted the wrong fingerprint
+          ansible.builtin.set_fact:
+            negative_accepted: true
+      rescue:
+        - name: Verify | Assert the refusal came from the fingerprint gate
+          ansible.builtin.assert:
+            that:
+              - "'Refuse to deploy a CA' in ansible_failed_task.name"
+            fail_msg: "Role failed, but not at the fingerprint gate: {{ ansible_failed_task.name }}"
+
+        - name: Verify | Record the refusal
+          ansible.builtin.set_fact:
+            negative_accepted: false
+
+    - name: Verify | Assert the wrong fingerprint was refused
+      ansible.builtin.assert:
+        that:
+          - not (negative_accepted | default(true))
+        fail_msg: "Role deployed a CA although the expected fingerprint did not match"

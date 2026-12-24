@@ -65,6 +65,7 @@ In Cloudflare Dashboard → SSL/TLS → Overview:
 | `cloudflare_origin_ssl_cert_path` | `{cert_dir}/origin.pem` | Certificate file path |
 | `cloudflare_origin_ssl_key_path` | `{cert_dir}/origin.key` | Private key file path |
 | `cloudflare_origin_ssl_nginx_reload` | `true` | Reload Nginx after deploying |
+| `cloudflare_origin_ssl_ca_expected_fingerprint` | SHA-256 of Cloudflare's Authenticated Origin Pull CA | The role refuses to deploy `files/cloudflare-origin-ca.pem` if its fingerprint differs. Needs `openssl` on the controller |
 
 ## Required Vault Variables
 
