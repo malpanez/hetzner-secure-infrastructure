@@ -30,15 +30,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](
   a list; a space-separated string still renders correctly. **You are affected** on every
   release up to 1.0.10 unless you already set a list. Re-run the role and check with
   `fail2ban-client get sshd ignoreip`.
-- **`apparmor`: with `apparmor_enforce_mode: true` the fail2ban profile would block bans and the
+- **`apparmor`: with `apparmor_enforce_mode: true` the fail2ban profile blocked bans and the
   sshd jail's input.** It allows `nft` but not the shell that runs fail2ban's actions, so a ban
-  would be logged and no firewall rule created; and it has no rule for the journal, so the
-  `sshd` jail (`backend = systemd`) would never see a failure. The profile now allows `dash`,
+  was logged and no firewall rule created; and it has no rule for the journal, so the
+  `sshd` jail (`backend = systemd`) never saw a failure. The profile now allows `dash`,
   `sed` and `grep` with `ix` (the nftables actions, Debian's default) and reads the journal and
   `/etc/machine-id`; the `xtables` path uses `@{multiarch}` instead of `x86_64-linux-gnu`.
-  This was checked with `apparmor_parser` only, not on an enforcing kernel. The iptables
-  actions stay unfixed: `/usr/sbin/iptables` resolves to `xtables-nft-multi`, so the profile's
-  `Cx -> iptables` never matches.
+  Tested on a Debian 13.8 VM with the profile enforced: three failed logins now ban the
+  source in nftables, where before the jail counted none and a forced ban never reached
+  the firewall. The iptables actions stay unfixed: `/usr/sbin/iptables` resolves to
+  `xtables-nft-multi`, so the profile's `Cx -> iptables` never matches.
   **You are affected** only if you enforce that profile (the role defaults to complain mode).
   Re-run the role: it reloads the profile. The role now creates the `local/` stubs before the
   profiles and validates the fail2ban profile with `apparmor_parser` before installing it, so a
