@@ -9,7 +9,7 @@
 bantime  = {{ fail2ban_bantime }}
 findtime = {{ fail2ban_findtime }}
 maxretry = {{ fail2ban_maxretry }}
-ignoreip = {{ fail2ban_ignoreip | join(' ') }}
+ignoreip = {{ (fail2ban_ignoreip.split() if fail2ban_ignoreip is string else fail2ban_ignoreip) | join(' ') }}
 
 {% for service in fail2ban_services %}
 [{{ service.name }}]

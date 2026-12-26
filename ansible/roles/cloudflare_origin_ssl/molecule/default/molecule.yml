@@ -5,7 +5,7 @@ driver:
   name: docker
 platforms:
   - name: cloudflare-origin-ssl-debian13
-    image: geerlingguy/docker-debian13-ansible:latest
+    image: geerlingguy/docker-debian13-ansible@sha256:d18f6c4b36b7ad9be9f2418375ea73d431fef86d314709497facb56a8f8e76c6
     pre_build_image: true
     privileged: true
     volumes:

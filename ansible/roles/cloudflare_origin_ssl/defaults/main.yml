@@ -31,3 +31,11 @@ cloudflare_origin_ssl_group: root
 
 # Nginx integration
 cloudflare_origin_ssl_nginx_reload: true
+
+# SHA-256 of files/cloudflare-origin-ca.pem as the role reads it. The file lookup drops the
+# trailing newline, so this equals `curl -s <url> | sha256sum` of the CA Cloudflare publishes
+# for Authenticated Origin Pulls
+# (https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem).
+# The role refuses to deploy a file with any other hash. Change it only if Cloudflare rotates
+# that CA, and replace the file in the same change.
+cloudflare_origin_ssl_ca_sha256: "c14fed0ce5210db0719fea11d1f10b33750dc17d609aeaf47c75e9eff0d7b843"  # pragma: allowlist secret

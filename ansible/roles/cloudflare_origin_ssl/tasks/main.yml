@@ -13,6 +13,19 @@
     quiet: true
   tags: [cloudflare-ssl, validate]
 
+# The file lookup reads the whole file, so a second certificate appended to it
+# changes the hash too. Runs before anything is written to the host.
+- name: Cloudflare Origin SSL | Refuse to deploy a CA that is not Cloudflare's
+  ansible.builtin.assert:
+    that:
+      - (lookup('ansible.builtin.file', 'cloudflare-origin-ca.pem') | hash('sha256')) == cloudflare_origin_ssl_ca_sha256
+    fail_msg: >-
+      files/cloudflare-origin-ca.pem does not have the expected SHA-256
+      ({{ cloudflare_origin_ssl_ca_sha256 }}). Not deploying it: with
+      ssl_verify_client on, nginx would reject all Cloudflare traffic.
+    quiet: true
+  tags: [cloudflare-ssl, install]
+
 - name: Cloudflare Origin SSL | Deploy certificates
   module_defaults:
     ansible.builtin.file:
@@ -51,6 +64,7 @@
         src: cloudflare-origin-ca.pem
         dest: "{{ cloudflare_origin_ssl_cert_dir }}/cloudflare-origin-ca.pem"
         mode: "{{ cloudflare_origin_ssl_cert_mode }}"
+      notify: reload nginx
       tags: [cloudflare-ssl, install]
 
 - name: Cloudflare Origin SSL | Verify certificate is valid

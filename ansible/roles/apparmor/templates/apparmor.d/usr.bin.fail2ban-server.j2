@@ -72,6 +72,23 @@
   /usr/bin/mail Cx -> mail,
   /usr/sbin/sendmail Cx -> mail,
 
+  # The nftables actions run through the shell and call sed and grep. AppArmor
+  # matches the resolved path, so /bin/sh is /usr/bin/dash. `ix` keeps them under
+  # this profile; `Ux` would leave them unconfined as root. nft itself is `Ux`.
+  # A `Ux` for the same binary in the local override conflicts with these rules,
+  # and the profile then fails to compile.
+  /usr/bin/dash ix,
+  /usr/bin/sed ix,
+  /usr/bin/grep ix,
+
+  # The sshd jail reads the journal (backend = systemd). Without these rules the
+  # reads are denied (audited) and the jail sees no failures.
+  /etc/machine-id r,
+  /run/log/journal/ r,
+  /run/log/journal/** r,
+  /var/log/journal/ r,
+  /var/log/journal/** r,
+
   # Python modules
   /usr/lib/python3*/** r,
   /usr/local/lib/python3*/** r,
@@ -84,7 +101,7 @@
     /usr/sbin/iptables* mr,
     /usr/sbin/ip6tables* mr,
     /etc/protocols r,
-    /usr/lib/x86_64-linux-gnu/xtables/*.so mr,
+    /usr/lib/@{multiarch}/xtables/*.so mr,
     /proc/net/ip_tables_names r,
     /proc/sys/net/ipv*/conf/*/rp_filter r,
   }
@@ -99,5 +116,5 @@
   }
 
   # Local customizations
-  #include <local/usr.bin.fail2ban-server>
+  include if exists <local/usr.bin.fail2ban-server>
 }

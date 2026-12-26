@@ -65,6 +65,7 @@ In Cloudflare Dashboard → SSL/TLS → Overview:
 | `cloudflare_origin_ssl_cert_path` | `{cert_dir}/origin.pem` | Certificate file path |
 | `cloudflare_origin_ssl_key_path` | `{cert_dir}/origin.key` | Private key file path |
 | `cloudflare_origin_ssl_nginx_reload` | `true` | Reload Nginx after deploying |
+| `cloudflare_origin_ssl_ca_sha256` | SHA-256 of Cloudflare's Authenticated Origin Pull CA file | The role refuses to deploy `files/cloudflare-origin-ca.pem` if its SHA-256 (as the file lookup reads it, without the trailing newline) differs; the check runs before anything is written to the host |
 
 ## Required Vault Variables
 

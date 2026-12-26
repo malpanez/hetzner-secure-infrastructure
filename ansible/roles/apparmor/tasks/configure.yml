@@ -27,6 +27,17 @@
         mode: '0755'
       tags: [apparmor, profiles, config]
 
+    # Before the profiles: they #include these files, and the fail2ban profile is validated.
+    - name: AppArmor | Configure | Create local override stubs for managed profiles
+      ansible.builtin.file:  # noqa: risky-file-permissions
+        path: "{{ apparmor_local_dir }}/{{ item }}"
+        state: touch
+        mode: '0644'
+        modification_time: preserve
+        access_time: preserve
+      loop: "{{ apparmor_local_stubs | default(['usr.sbin.sshd', 'usr.bin.fail2ban-server']) }}"
+      tags: [apparmor, profiles, config]
+
     - name: AppArmor | Configure | Deploy custom AppArmor profile for SSH
       ansible.builtin.template:  # noqa: risky-file-permissions
         src: apparmor.d/usr.sbin.sshd.j2
@@ -38,6 +49,7 @@
       ansible.builtin.template:  # noqa: risky-file-permissions
         src: apparmor.d/usr.bin.fail2ban-server.j2
         dest: "{{ apparmor_profiles_dir }}/usr.bin.fail2ban-server"
+        validate: "{{ apparmor_parser_command }} -Q -K %s"
       notify: reload apparmor profiles
       when: apparmor_enable_fail2ban_profile
       tags: [apparmor, profiles, fail2ban, config]
@@ -50,16 +62,6 @@
       loop_control:
         label: "{{ item.profile }}"
       notify: reload apparmor profiles
-      tags: [apparmor, profiles, config]
-
-    - name: AppArmor | Configure | Create local override stubs for managed profiles
-      ansible.builtin.file:  # noqa: risky-file-permissions
-        path: "{{ apparmor_local_dir }}/{{ item }}"
-        state: touch
-        mode: '0644'
-        modification_time: preserve
-        access_time: preserve
-      loop: "{{ apparmor_local_stubs | default(['usr.sbin.sshd', 'usr.bin.fail2ban-server']) }}"
       tags: [apparmor, profiles, config]
 
     - name: AppArmor | Configure | Deploy php-fpm local override (allow /var/www access)
